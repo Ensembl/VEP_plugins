@@ -1145,7 +1145,7 @@ sub frequency_filtering {
   # Set up caching to avoid looking up frequencies for each overlapping transcript
   my $vf_cache_name = $self->get_cache_name($vf);
   $self->{vf_cache_name} = $vf_cache_name;
-  $self->{g2p_vf_cache} = {} if (!defined $self->{g2p_vf_cache}->{$vf_cache_name});
+  $self->{g2p_vf_cache}->{$vf_cache_name} //= {};
   # Retrieve cached result
   my $pass_frequency_filter = $self->{g2p_vf_cache}->{$vf_cache_name}->{pass_frequency_filter};
   return $pass_frequency_filter if (defined $pass_frequency_filter);
