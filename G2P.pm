@@ -757,7 +757,7 @@ sub set_variant_include_list_flag {
 
   my $allele = $tva->base_variation_feature->alt_alleles;
 
-  foreach (@{$self->get_data($vf->{chr}, $vf->{start} - 1, $vf->{end})}) {
+  foreach (@{$self->get_data($vf->{chr}, $vf->{start} - 1, $vf->{end} + 1)}) {
     my @vcf_alleles = split /\//, $_->allele_string;
     my $ref_allele  = shift @vcf_alleles;
     my $matches = get_matched_variant_alleles(
