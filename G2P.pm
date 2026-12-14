@@ -757,7 +757,7 @@ sub set_variant_include_list_flag {
 
   my $allele = $tva->base_variation_feature->alt_alleles;
 
-  foreach (@{$self->get_data($vf->{chr}, $vf->{start} - 1, $vf->{end})}) {
+  foreach (@{$self->get_data($vf->{chr}, $vf->{start} - 1, $vf->{end} + 1)}) {
     my @vcf_alleles = split /\//, $_->allele_string;
     my $ref_allele  = shift @vcf_alleles;
     my $matches = get_matched_variant_alleles(
@@ -1145,7 +1145,7 @@ sub frequency_filtering {
   # Set up caching to avoid looking up frequencies for each overlapping transcript
   my $vf_cache_name = $self->get_cache_name($vf);
   $self->{vf_cache_name} = $vf_cache_name;
-  $self->{g2p_vf_cache} = {} if (!defined $self->{g2p_vf_cache}->{$vf_cache_name});
+  $self->{g2p_vf_cache}->{$vf_cache_name} //= {};
   # Retrieve cached result
   my $pass_frequency_filter = $self->{g2p_vf_cache}->{$vf_cache_name}->{pass_frequency_filter};
   return $pass_frequency_filter if (defined $pass_frequency_filter);
