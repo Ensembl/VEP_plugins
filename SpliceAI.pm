@@ -83,6 +83,9 @@ limitations under the License.
   SpliceAI can contain scores for multiple genes that overlap a variant,
   and Ensembl VEP can also predict consequences on multiple genes for a given variant.
   The plugin only returns SpliceAI scores for the gene symbols that match (if any).
+  Transcript-specific files must have one score entry per VCF row, labelled
+  SYMBOL:ENST_ID. Matches to the current transcript take precedence over
+  gene-only matches from older files.
 
  If plugin is run with option 2, the output also contains a flag: "PASS" if delta score
  passes the cutoff, "FAIL" otherwise. 
@@ -312,6 +315,10 @@ sub run {
 
   # find the SpliceAI gene matching the variant gene symbol, if there is a match
   my $gene_symbol = $tva->transcript->{_gene_symbol} || $tva->transcript->{_gene_hgnc};
+  if($gene_symbol) {
+    my $gene_transcript = $gene_symbol . ':' . $tva->transcript->stable_id;
+    $gene_symbol = $gene_transcript if exists $hash_aux{$gene_transcript};
+  }
   if(($gene_symbol) && ($hash_aux{$gene_symbol})) {
       $result = ($self->{config}->{output_format} eq "json" || $self->{config}->{rest}) ?  {SpliceAI => $hash_aux{$gene_symbol}} : $hash_aux{$gene_symbol};
   }
