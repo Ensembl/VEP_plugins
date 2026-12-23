@@ -97,46 +97,74 @@ sub new {
 }
 
 sub run {
-    my ($self, $tva) = @_;
+    my ($self, $tva, $line_hash) = @_;
 
-    # check if we have a mutant amino acid, if not there isn't much we can do!
+    return {} if grep { $_->SO_term eq 'frameshift_variant' } @{$tva->get_all_OverlapConsequences};
+    return {} unless ref($line_hash) eq 'HASH';
 
-    if (my $mut_aa = $tva->peptide) {
-    
-      return {} if !defined($tva->hgvs_protein);
-      return {} if grep {$_->SO_term eq 'frameshift_variant'} @{$tva->get_all_OverlapConsequences};
-	  # get the peptide coordinates
-	
-      my $tl_start = $tva->transcript_variation->translation_start;
-      my $tl_end = $tva->transcript_variation->translation_end;
+    # OutputFactory creates the Amino_acids and Protein_position fields before calculating HGVSp.  
+    # HGVSp applies 3' shifting and mutates the TVA's peptide and coordinate
+    # caches, so using the TVA here can splice a different local allele into
+    # the reference protein.
+    my $amino_acids = $line_hash->{Amino_acids};
+    my $protein_position = $line_hash->{Protein_position};
+    return {} unless defined($amino_acids) && defined($protein_position);
 
-        # and our reference sequence
+    my ($ref_aa, $mut_aa) = split('/', $amino_acids, 2);
+    # For a synonymous mutation, only $ref_aa would be defined.
+    $mut_aa = $ref_aa unless defined($mut_aa);
+    return {} unless defined($mut_aa) && length($mut_aa);
 
-      my $ref_seq = $tva->transcript_variation->_peptide;
-      # splice the mutant peptide sequence into the reference sequence
+    # Remove an optional total protein length
+    $protein_position =~ s{/\d+$}{};
+    # Parse a single residue or a residue range. The regex matches and captures either
+    # a single integer (407) or a range (407-409)
+    my ($position_start, $position_end) = $protein_position =~ /^(\d+)(?:-(\d+))?$/;
+    return {} unless defined($position_start);
 
-      my $mut_seq = $ref_seq;
-      
-      # Remove represented deleted peptide "-" from alt sequence except stop_lost variants
-      
-      $mut_aa =~ s/-//g unless grep {$_->SO_term eq 'stop_lost'} @{$tva->get_all_OverlapConsequences};
-
-      
-      substr($mut_seq, $tl_start-1, $tl_end - $tl_start + 1) = $mut_aa;
-      # print out our reference and mutant sequences
-      
-      my $translation_id = $tva->transcript->translation->stable_id;
-      # only print the reference sequence if we haven't printed it yet
-      $self->print_fasta($ref_seq, $translation_id, $self->{ref_file}) unless $self->{printed_ref}->{$translation_id}++;
-      
-      # we always print the mutated sequence as each mutation may have
-      # a different consequence
-      $self->print_fasta($mut_seq, $tva->hgvs_protein, $self->{mut_file});
+    my ($tl_start, $tl_end) = ($position_start, $position_end);
+    if($ref_aa eq '-') {
+        # VEP reports a pure insertion as the two residues it lies between,
+        # for example Protein_position=404-405 and Amino_acids=-/E.
+        return {} unless defined($tl_end) && $tl_end == $tl_start + 1;
+        ($tl_start, $tl_end) = ($tl_end, $tl_start);
     }
+    else {
+        $tl_end = $tl_start unless defined($tl_end);
+    }
+
+    # Get the reference sequence before the fallback HGVSp calculation, which
+    # may mutate the TVA state when HGVSp was not requested in VEP output.
+    my $ref_seq = $tva->transcript_variation->_peptide;
+    return {} unless defined($ref_seq);
+
+    # Preserve the historical treatment of represented deletions.
+    $mut_aa =~ s/-//g unless grep { $_->SO_term eq 'stop_lost' } @{$tva->get_all_OverlapConsequences};
+
+    # The output hash already contains HGVSp when VEP was run with --hgvs.
+    # Otherwise calculate it only after the sequence-splicing values above
+    # have been captured, and use the result only once.
+    my $hgvsp = $line_hash->{HGVSp};
+    $hgvsp = $tva->hgvs_protein unless defined($hgvsp) && length($hgvsp);
+    return {} unless defined($hgvsp) && length($hgvsp);
+    $hgvsp =~ s/%3D/=/gi;
+
+    # Splice the mutant peptide sequence into the reference sequence.
+    my $mut_seq = $ref_seq;
+    substr($mut_seq, $tl_start-1, $tl_end - $tl_start + 1) = $mut_aa;
+
+    # Print our reference and mutant sequences.
+    my $translation_id = $tva->transcript->translation->stable_id;
+
+    # Only print the reference sequence if we haven't printed it yet.
+    $self->print_fasta($ref_seq, $translation_id, $self->{ref_file}) unless $self->{printed_ref}->{$translation_id}++;
+
+    # Always print the mutated sequence as each variant may have a different
+    # consequence.
+    $self->print_fasta($mut_seq, $hgvsp, $self->{mut_file});
 
     # return an empty hashref because we don't want to add 
     # anything to the VEP output file
-
     return {};
 }
 
